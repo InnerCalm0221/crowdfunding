@@ -13,13 +13,6 @@ const DATA_FILE = path.join(DATA_DIR, 'records.json');
 
 const router = Router();
 
-const isVercel = !!process.env.KV_REST_API_URL;
-
-async function getKv() {
-  const { kv } = await import('@vercel/kv');
-  return kv;
-}
-
 function ensureDataFile(): void {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -29,29 +22,19 @@ function ensureDataFile(): void {
   }
 }
 
-async function readRecords(): Promise<CheckinRecord[]> {
-  if (isVercel) {
-    const kvClient = await getKv();
-    const records = await kvClient.get<CheckinRecord[]>('records');
-    return records || [];
-  }
+function readRecords(): CheckinRecord[] {
   ensureDataFile();
   const raw = fs.readFileSync(DATA_FILE, 'utf-8');
   return JSON.parse(raw) as CheckinRecord[];
 }
 
-async function writeRecords(records: CheckinRecord[]): Promise<void> {
-  if (isVercel) {
-    const kvClient = await getKv();
-    await kvClient.set('records', records);
-    return;
-  }
+function writeRecords(records: CheckinRecord[]): void {
   ensureDataFile();
   fs.writeFileSync(DATA_FILE, JSON.stringify(records, null, 2), 'utf-8');
 }
 
-router.get('/records', async (req: Request, res: Response): Promise<void> => {
-  const records = await readRecords();
+router.get('/records', (req: Request, res: Response): void => {
+  const records = readRecords();
   const { userId } = req.query;
   if (userId && typeof userId === 'string') {
     res.json({ records: records.filter((r) => r.userId === userId) });
@@ -60,7 +43,7 @@ router.get('/records', async (req: Request, res: Response): Promise<void> => {
   res.json({ records });
 });
 
-router.post('/records', async (req: Request, res: Response): Promise<void> => {
+router.post('/records', (req: Request, res: Response): void => {
   const { userId, date, taskIds } = req.body;
 
   if (!userId || !date || !Array.isArray(taskIds) || taskIds.length === 0) {
@@ -68,7 +51,7 @@ router.post('/records', async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const records = await readRecords();
+  const records = readRecords();
 
   for (const taskId of taskIds) {
     const duplicate = records.find(
@@ -98,13 +81,13 @@ router.post('/records', async (req: Request, res: Response): Promise<void> => {
   };
 
   records.push(record);
-  await writeRecords(records);
+  writeRecords(records);
 
   res.status(201).json(record);
 });
 
-router.get('/summary', async (_req: Request, res: Response): Promise<void> => {
-  const records = await readRecords();
+router.get('/summary', (_req: Request, res: Response): void => {
+  const records = readRecords();
   const totalRaised = records.reduce((sum, r) => sum + r.amount, 0);
   res.json({ totalRaised });
 });
